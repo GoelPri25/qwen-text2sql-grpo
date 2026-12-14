@@ -1,0 +1,40 @@
+# Free Colab T4 (16 GB, no bfloat16, no vLLM): a scaled-down real run, about 4-5 hours in total
+# across the stages. Every stage writes its output to run_dir, so a session that dies can pick up
+# where it stopped (the notebook keeps run_dir on Google Drive).
+# On an L4 / A100 use gsm8k.yaml instead, with generation.backend: auto and grpo.use_vllm: true.
+inherit: gsm8k.yaml
+run_dir: runs/colab_t4
+model:
+  local: Qwen/Qwen3-1.7B
+data:
+  n_label: 400
+  n_eval: 200
+costs:
+  escalate:
+    eval: [0.3, 0.7]
+generation:
+  backend: hf
+  max_new_tokens: 384
+  batch_size: 32
+  label_samples: 4
+sft:
+  epochs: 2
+  batch_size: 4
+  grad_accum: 4
+  max_length: 768
+grpo:
+  max_steps: 120
+  batch_size: 8              # 2 questions x 4 completions per step
+  grad_accum: 2
+  num_generations: 4
+  max_completion_length: 320
+  save_steps: 20
+  logging_steps: 5
+  lora_r: 16
+  lora_alpha: 32
+# Stand-in cloud model for scripts/07_run_system.py, loaded on the same GPU (training still uses the
+# simulated oracle). Point it at a real endpoint with backend: api and base_url.
+cloud:
+  model: Qwen/Qwen3-4B
+  backend: hf
+  max_tokens: 512

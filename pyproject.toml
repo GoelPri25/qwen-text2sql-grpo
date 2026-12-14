@@ -1,0 +1,28 @@
+[project]
+name = "kwa"
+version = "0.1.0"
+description = "RL-training small local LLMs: know-when-to-ask routing (kwa) and Text-to-SQL distillation (t2s)"
+requires-python = ">=3.10"
+dependencies = [
+  "torch",
+  "transformers>=5.0",
+  "trl>=1.0",
+  "peft",
+  "datasets",
+  "accelerate",
+  "pyyaml",
+  "matplotlib",
+  "sqlglot",
+]
+
+[project.optional-dependencies]
+gpu = ["vllm"]
+oracle = ["openai"]
+teacher = ["anthropic"]
+dev = ["pytest"]
+
+[tool.setuptools]
+packages = ["kwa", "t2s"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

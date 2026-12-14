@@ -1,0 +1,35 @@
+# Tiny end-to-end run to check the pipeline works (runs on a laptop CPU/MPS in minutes).
+inherit: gsm8k.yaml
+run_dir: runs/smoke
+model:
+  local: Qwen/Qwen3-0.6B
+cloud:
+  model: Qwen/Qwen3-0.6B   # stand-in "cloud" so the runtime system runs offline
+  backend: hf
+  max_tokens: 160
+data:
+  n_label: 12
+  n_eval: 6
+costs:
+  escalate:
+    eval: [0.3]
+generation:
+  backend: hf
+  max_new_tokens: 160
+  fast_max_new_tokens: 16
+  batch_size: 6
+  label_samples: 2
+sft:
+  max_escalate_frac: 0.5
+  max_steps: 2
+  batch_size: 2
+  grad_accum: 1
+  max_length: 512
+grpo:
+  max_steps: 2
+  batch_size: 2
+  grad_accum: 1
+  num_generations: 2
+  max_completion_length: 96
+  save_steps: 1000
+  logging_steps: 1

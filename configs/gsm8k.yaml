@@ -1,0 +1,90 @@
+# Know When to Ask: GSM8K math.
+# The local model picks a mode per question: answer fast, think then answer, or escalate to the cloud model.
+run_dir: runs/gsm8k
+seed: 0
+
+model:
+  local: Qwen/Qwen3-1.7B          # text-only, trains on one 24GB GPU with LoRA (Qwen/Qwen3-4B on 40GB+)
+
+# Modes the local model may choose. [think, escalate] gives the original answer-or-escalate task.
+modes: [fast, think, escalate]
+
+# The model escalations go to: used at runtime (07_run_system.py) and to cache the oracle (00_cache_oracle.py).
+cloud:
+  model: Qwen/Qwen4-35B-A3B
+  backend: api               # api (any OpenAI-compatible endpoint, e.g. `vllm serve Qwen/Qwen4-35B-A3B`) | hf (load locally)
+  base_url: http://localhost:8000/v1
+  api_key_env: OPENAI_API_KEY
+  extra_body: {}
+  max_tokens: 2048
+  concurrency: 16
+
+data:
+  dataset: openai/gsm8k
+  subset: main
+  n_label: 2000      # train questions labelled with the base model and used for SFT
+  n_eval: 1319       # test questions used for evaluation (1319 = all of them)
+
+# Reward table. See README "Why these numbers".
+reward:
+  correct: 1.0       # answered locally and correct
+  wrong: -2.0        # answered locally and wrong
+  oracle_wrong: 0.0  # escalated but the cloud model was wrong too (before subtracting cost)
+  malformed: -1.0    # no parseable action or answer
+  format_bonus: 0.1  # exact output format
+
+# Both costs are written into the prompt, so one trained model has two dials.
+# escalate: subtracted from the reward when escalating.
+# token: subtracted per 100 tokens the local model writes (makes long reasoning cost something).
+costs:
+  escalate:
+    train: [0.1, 0.3, 0.5, 0.7]
+    eval: [0.1, 0.3, 0.5, 0.7]
+    sft: 0.3
+  token:
+    train: [0.0, 0.02, 0.05, 0.1]
+    eval: [0.05]
+    sft: 0.05
+
+# During training and offline evaluation, whether the cloud model is right on each question.
+oracle:
+  mode: simulated            # simulated | cached (run scripts/00_cache_oracle.py first)
+  accuracy: 0.95             # for simulated mode
+  price_per_query_usd: 0.002 # used to report cost per 1,000 queries
+
+generation:
+  backend: auto              # auto | vllm | hf
+  max_new_tokens: 512
+  fast_max_new_tokens: 32    # forced fast answers are a number only
+  batch_size: 32
+  label_samples: 8           # samples per question and mode when labelling difficulty
+  label_temperature: 0.8
+
+sft:
+  # Each labelled question becomes an example of the mode with the best expected reward at the sft costs,
+  # computed from how often the base model is right in fast and think mode (rewards.best_mode).
+  max_escalate_frac: 0.4
+  lr: 1.0e-4
+  epochs: 2
+  max_steps: -1
+  batch_size: 8
+  grad_accum: 2
+  max_length: 1024
+  lora_r: 16
+  lora_alpha: 32
+
+grpo:
+  lr: 2.0e-5
+  max_steps: 400
+  batch_size: 8              # completions per device step; must be divisible by num_generations
+  grad_accum: 4
+  num_generations: 8
+  max_completion_length: 512
+  temperature: 1.0
+  beta: 0.0
+  use_vllm: false            # set true on a CUDA box with vllm installed (colocate mode)
+  save_steps: 100
+  logging_steps: 5
+  report_to: none            # or wandb
+  lora_r: 32
+  lora_alpha: 64

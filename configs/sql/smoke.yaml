@@ -1,0 +1,28 @@
+# Tiny end-to-end check of the Text-to-SQL pipeline on a laptop (no Claude calls, no GPU).
+inherit: spider.yaml
+run_dir: runs/sql_smoke
+model:
+  local: Qwen/Qwen3-0.6B
+generation:
+  backend: hf
+  max_new_tokens: 160
+  batch_size: 4
+sft:
+  max_steps: 2
+  batch_size: 1
+  grad_accum: 1
+  max_length: 1536
+rl_filter:
+  k: 2
+  max_questions: 8
+grpo:
+  max_steps: 2
+  batch_size: 2
+  grad_accum: 1
+  num_generations: 2
+  max_completion_length: 96
+  use_vllm: false
+  logging_steps: 1
+  save_steps: 1000
+data:
+  max_prompt_tokens: 500

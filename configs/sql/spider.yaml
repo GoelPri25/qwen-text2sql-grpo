@@ -1,0 +1,78 @@
+# Text-to-SQL on Spider: distil Claude into Qwen3-4B (SFT), then GRPO with an execution reward.
+run_dir: runs/sql_spider
+seed: 0
+
+model:
+  local: Qwen/Qwen3-4B
+
+data:
+  raw: data/spider_dl/extracted/spider_data   # unpacked Spider download
+  root: data/spider                           # written by scripts/sql/00_prepare.py
+  exclude_dbs: [soccer_1]                     # 317 MB, too slow to copy and query
+  n_variants: 3                               # altered copies of each database, for test-suite checks
+  variant_drop: 0.4                           # share of rows removed in each copy
+  sample_rows: 3                              # example rows per table in the prompt
+  max_prompt_tokens: 3000                     # longer prompts are skipped in training
+
+# Claude writes the SFT examples (scripts/sql/01_teacher.py, Message Batches API, 50% price).
+teacher:
+  model: claude-opus-5-5
+  effort: medium
+  max_tokens: 8000
+  n_questions: null          # null = every training question
+  variants: 3                # a teacher query is kept only if it is right on the original and all copies
+
+reward:
+  correct: 1.0
+  wrong: 0.0
+  error: -0.5                # SQL error or timeout
+  malformed: -0.5            # no <sql> block
+  format_bonus: 0.1
+  timeout_s: 5.0
+  variants: 1                # altered copies checked during GRPO (eval uses all of them)
+  workers: 16
+  steps: false               # reasoning-step rewards (see t2s/rewards.py); the "steps" run turns this on
+  step_schema: 0.05
+  step_consistent: 0.05
+  step_tables_f1: 0.1
+
+generation:
+  backend: auto              # vllm on CUDA when installed, else transformers
+  max_new_tokens: 512
+  batch_size: 64
+
+sft:
+  lr: 1.0e-4
+  epochs: 2
+  max_steps: -1
+  batch_size: 4
+  grad_accum: 4
+  max_length: 3600
+  lora_r: 16
+  lora_alpha: 32
+
+rl_filter:                   # keep questions the SFT model sometimes, but not always, gets right
+  k: 8
+  temperature: 1.0
+  max_questions: 3000
+
+grpo:
+  lr: 1.0e-5
+  max_steps: 300
+  batch_size: 16             # completions per device step (2 questions x 8)
+  grad_accum: 4
+  num_generations: 8
+  max_completion_length: 512
+  temperature: 1.0
+  beta: 0.0
+  use_vllm: true
+  vllm_gpu_memory_utilization: 0.35
+  vllm_max_model_length: 4096
+  save_steps: 50
+  logging_steps: 5
+  report_to: none
+  lora_r: 32
+  lora_alpha: 64
+
+eval:
+  variants: 3
